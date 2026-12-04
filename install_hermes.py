@@ -1,4 +1,4 @@
-"""Install the course skill into a local Hermes Agent profile (macOS/Linux)."""
+"""Install the Plaud capture skill into a local Hermes Agent profile (macOS/Linux)."""
 
 import argparse
 import fcntl

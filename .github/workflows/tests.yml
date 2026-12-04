@@ -51,3 +51,11 @@ jobs:
 
       - name: Run the offline test suite
         run: python -m unittest discover -s tests -v
+
+      - name: Check isolated native macOS Keychain
+        if: matrix.os == 'macos-15' && matrix.python == '3.12'
+        env:
+          HERMES_CAPTURE_CI_KEYCHAIN: "1"
+        run: |
+          python -m pip install -r requirements-cloud.txt
+          python .github/scripts/check-keychain.py

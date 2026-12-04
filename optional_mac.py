@@ -1,4 +1,4 @@
-"""Explicit per-record cloud STT and local speaker timing for the course collector.
+"""Explicit per-record cloud STT and local speaker timing for the recording collector.
 
 Cloud endpoint and model: https://openrouter.ai/microsoft/mai-transcribe-2
 Local CLI contract: https://github.com/FluidInference/FluidAudio/blob/5be40c5efd544dfa8dcc6feea22c8068e5a10763/Sources/FluidAudioCLI/Commands/Nemotron3DiarizeCommand.swift
