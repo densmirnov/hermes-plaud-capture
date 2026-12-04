@@ -122,9 +122,8 @@ def transcribe_mai(audio_path: Path, output_path: Path):
     There is no automatic retry: a failed run may already have incurred charges.
     """
     _distinct(audio_path, output_path)
-    key = os.environ.get("OPENROUTER_API_KEY", "").strip()
-    if not key:
-        raise ProviderError("Set OPENROUTER_API_KEY privately before using cloud transcription.")
+    from cloud_access import transcription_key
+    key = transcription_key()
     with tempfile.TemporaryDirectory(prefix="meeting-audio-") as work:
         raw = Path(work) / "audio.pcm"
         _decode(audio_path, raw, "s16le")

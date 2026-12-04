@@ -15,6 +15,9 @@ from providers import ProviderError
 
 class OptionalProviderTests(unittest.TestCase):
     def setUp(self):
+        store = mock.patch("cloud_access.system_store", return_value=mock.Mock(get_password=lambda *_: None))
+        store.start()
+        self.addCleanup(store.stop)
         work = tempfile.TemporaryDirectory()
         self.addCleanup(work.cleanup)
         self.directory = Path(work.name)
