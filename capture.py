@@ -208,6 +208,93 @@ def save_note(root, rec, note):
     return dest
 
 
+def read_draft(path):
+    def unique_fields(pairs):
+        result = {}
+        for key, value in pairs:
+            if key in result:
+                raise ValueError(f"В JSON повторяется поле {key!r}.")
+            result[key] = value
+        return result
+    return json.loads(read_text(path), object_pairs_hook=unique_fields)
+
+
+def projection_status(directory, rec):
+    receipt = rec.get("projection")
+    names = ("context.json", "context.md")
+    if not receipt and not any((directory / name).exists() for name in names):
+        return None
+    result = dict(receipt or {})
+    result.update(json=str(directory / names[0]), markdown=str(directory / names[1]))
+    checks = ((directory / names[0], result.get("sha256")),
+              (directory / names[1], result.get("markdown_sha256")),
+              (directory / "transcript.srt", rec.get("transcript_sha256")))
+    context_hash = hashlib.sha256(rec["context"].encode()).hexdigest() if rec.get("context") else None
+    ready = (context_hash == result.get("owner_context_sha256")
+             and all(not p.is_symlink() and p.is_file() and file_digest(p) == digest for p, digest in checks))
+    result["status"] = "ready" if ready else "incomplete"
+    return result
+
+
+def save_projection(root, rec, draft, replace_if=None):
+    # The caller holds the queue lock throughout validation, history and publication.
+    from meeting_projection import build_projection, render_note
+
+    if rec["status"] not in ("transcribed", "noted"):
+        raise ValueError("Для разбора нужна готовая расшифровка.")
+    directory = folder(root, rec)
+    source = directory / "transcript.srt"
+    if source.is_symlink() or not source.is_file():
+        raise ValueError("Исходная расшифровка отсутствует или перемещена.")
+    srt_data = source.read_bytes()
+    if hashlib.sha256(srt_data).hexdigest() != rec["transcript_sha256"]:
+        raise ValueError("Исходная расшифровка изменилась.")
+    projection = build_projection(draft, rec, srt_data.decode("utf-8-sig"))
+    canonical = (json.dumps(projection, ensure_ascii=False, sort_keys=True, indent=2,
+                            allow_nan=False) + "\n").encode()
+    rendered = render_note(projection).encode()
+    digest = hashlib.sha256(canonical).hexdigest()
+    note_digest = hashlib.sha256(rendered).hexdigest()
+    previous = rec.get("projection", {})
+    old_digest = previous.get("sha256")
+    replacing = bool(old_digest and old_digest != digest)
+    if replacing and replace_if != old_digest:
+        raise ValueError("У записи уже есть другой разбор. Для согласованной правки укажите --replace-if с текущим SHA-256 из show.")
+    if replace_if and replace_if != old_digest:
+        # A client may retry a completed replacement after losing its response.
+        archive = directory / "context-history" / f"{replace_if}.json"
+        if not (old_digest == digest and re.fullmatch("[a-f0-9]{64}", replace_if)
+                and archive.is_file() and file_digest(archive) == replace_if):
+            raise ValueError("Контрольная сумма предыдущего разбора не совпадает.")
+    files = ((directory / "context.json", canonical, digest, old_digest),
+             (directory / "context.md", rendered, note_digest, previous.get("markdown_sha256")))
+    # Never overwrite a manually edited or unrelated file. A crash may have
+    # published one or both new files before queue.json was committed.
+    for target, _, new_hash, old_hash in files:
+        if target.is_symlink() or (target.exists() and
+                (not target.is_file() or file_digest(target) not in (new_hash, old_hash))):
+            raise ValueError(f"Файл {target.name} отличается от сохраненной версии. Сначала сохраните и сверьте ручные правки.")
+    if replacing:
+        history = directory / "context-history"
+        history.mkdir(mode=0o700, exist_ok=True)
+        archive = history / (old_digest + ".json")
+        if archive.is_symlink() or (archive.exists() and file_digest(archive) != old_digest):
+            raise ValueError("Предыдущая версия в истории изменилась.")
+        if not archive.exists():
+            original = directory / "context.json"
+            original_bytes = original.read_bytes() if original.is_file() else b""
+            if hashlib.sha256(original_bytes).hexdigest() != old_digest:
+                raise ValueError("Предыдущая версия не найдена для сохранения в истории.")
+            atomic_write(archive, original_bytes)
+    for target, contents, new_hash, _ in files:
+        if not target.exists() or file_digest(target) != new_hash:
+            atomic_write(target, contents)
+    rec["projection"] = {"sha256": digest, "markdown_sha256": note_digest, "schema_version": 1}
+    if rec.get("context"):
+        rec["projection"]["owner_context_sha256"] = hashlib.sha256(rec["context"].encode()).hexdigest()
+    return projection_status(directory, rec)
+
+
 def run_demo(root):
     demo = root / "demo"
     with queue(demo) as state:
@@ -215,8 +302,9 @@ def run_demo(root):
         set_context(rec, read_text(EXAMPLES / "context.txt"))
         srt = run_transcription(demo, rec, srt_file=EXAMPLES / "meeting.srt")
         note = save_note(demo, rec, read_text(EXAMPLES / "note.md"))
+        projection = save_projection(demo, rec, read_draft(EXAMPLES / "context-draft.json"))
         return {"demo": True, "synthetic_audio": True, "transcription": "provided-srt",
-                "code": rec["code"], "transcript": str(srt), "note": str(note)}
+                "code": rec["code"], "transcript": str(srt), "note": str(note), "projection": projection}
 
 
 def dispatch(args):
@@ -253,7 +341,7 @@ def dispatch(args):
                 raise ValueError("Такой записи нет в списке подключенного аккаунта.")
             return summary(add_record(state, "plaud", row["id"], row["title"], row.get("created_at", "")))
         if args.command == "pending":
-            return [summary(r) for r in state["records"].values() if r["status"] != "noted"]
+            return [summary(r) for r in state["records"].values() if r["status"] != "noted" and not r.get("projection")]
         rec = state["records"].get(args.code)
         if rec is None:
             raise ValueError("Неизвестный код в этой папке данных.")
@@ -274,8 +362,16 @@ def dispatch(args):
             return {"code": rec["code"], "transcript": str(run_transcription(root, rec, args.cloud_mai, args.srt))}
         if args.command == "note":
             return {"code": rec["code"], "note": str(save_note(root, rec, read_text(args.file)))}
+        if args.command == "project":
+            return {"code": rec["code"], "projection": save_projection(
+                root, rec, read_draft(args.file), args.replace_if)}
         if args.command == "show":
-            return {**rec, "directory": str(folder(root, rec))}
+            directory = folder(root, rec)
+            result = {**rec, "directory": str(directory)}
+            projection = projection_status(directory, rec)
+            if projection is not None:
+                result["projection"] = projection
+            return result
         raise ValueError("Неизвестная команда.")
 
 
@@ -290,7 +386,7 @@ def main():
     sub.add_parser("import").add_argument("audio")
     sub.add_parser("queue").add_argument("recording_id")
     sub.add_parser("watch").add_argument("--interval", type=int, default=300)
-    for cmd in ("context", "transcribe", "show", "note", "diarize"):
+    for cmd in ("context", "transcribe", "show", "note", "diarize", "project"):
         item = sub.add_parser(cmd)
         item.add_argument("code")
         if cmd == "context":
@@ -302,17 +398,20 @@ def main():
             method = item.add_mutually_exclusive_group()
             method.add_argument("--cloud-mai", action="store_true", help="send this audio to OpenRouter; may incur a fee")
             method.add_argument("--srt", help="attach an existing timecoded SRT for this audio")
-        if cmd == "note":
+        if cmd in ("note", "project"):
             item.add_argument("--file", required=True)
+        if cmd == "project":
+            item.add_argument("--replace-if", metavar="SHA256", help="replace the confirmed prior projection and archive it")
     try:
         args = ap.parse_args()
         result = dispatch(args)
         if args.command == "poll" and args.notify:
             for item in result["new"]:
                 print(f"Новая запись Plaud • {item['date']} • код {item['code']}")
-                print("Скачать и расшифровать эту запись локально?")
-                print(f"Для согласия ответьте в своем личном чате: /plaud-capture PLAUD {item['code']}: "
-                      "<пояснение или «без дополнительного контекста»>. Скачай и расшифруй локально.")
+                print("Расшифровать запись на вашем компьютере и разобрать ее в Hermes?")
+                print(f"С разбором — /plaud_capture PLAUD {item['code']}: расшифруй локально и разбери встречу. "
+                      "Добавьте участников, проект и важные детали, если они известны.")
+                print(f"Только текст — /plaud_capture PLAUD {item['code']}: расшифруй локально, без разбора.")
         else:
             emit(result)
     except (ValueError, OSError, RuntimeError) as err:

@@ -1,0 +1,87 @@
+{
+  "entities": [
+    {
+      "evidence": [
+        {
+          "quote": "Проект — «Пилот».",
+          "source": "owner_context"
+        }
+      ],
+      "id": "pilot",
+      "label": "Пилот",
+      "type": "project"
+    },
+    {
+      "evidence": [
+        {
+          "end": "00:00:03,670",
+          "quote": "I can send the outline on Friday if the budget is approved.",
+          "source": "transcript",
+          "start": "00:00:00,000",
+          "timing": "cue"
+        }
+      ],
+      "id": "outline_delivery",
+      "label": "Возможная отправка описания",
+      "type": "event"
+    },
+    {
+      "evidence": [
+        {
+          "end": "00:00:03,670",
+          "quote": "I can send the outline on Friday if the budget is approved.",
+          "source": "transcript",
+          "start": "00:00:00,000",
+          "timing": "cue"
+        }
+      ],
+      "id": "budget_approval",
+      "label": "Обсуждаемое одобрение бюджета",
+      "type": "event"
+    }
+  ],
+  "recording_id": "a8744f5767354f23",
+  "relations": [
+    {
+      "evidence": [
+        {
+          "end": "00:00:03,670",
+          "quote": "I can send the outline on Friday if the budget is approved.",
+          "source": "transcript",
+          "start": "00:00:00,000",
+          "timing": "cue"
+        }
+      ],
+      "from": "outline_delivery",
+      "to": "budget_approval",
+      "type": "depends_on"
+    }
+  ],
+  "schema_version": 1,
+  "source": {
+    "owner_context_sha256": "d4f779593595d3b730afcbe18f95f487d446946287522f40a10abea8b337d818",
+    "transcript": "transcript.srt",
+    "transcript_sha256": "08da7e6d2d42d2b6f0b0958b1460038b0b3a4a148388d1e0bf3c6f25425a5466"
+  },
+  "statements": [
+    {
+      "condition": "Если согласуют бюджет",
+      "due": "В пятницу, календарная дата неизвестна",
+      "entity_ids": [
+        "outline_delivery",
+        "budget_approval"
+      ],
+      "evidence": [
+        {
+          "end": "00:00:03,670",
+          "quote": "I can send the outline on Friday if the budget is approved.",
+          "source": "transcript",
+          "start": "00:00:00,000",
+          "timing": "cue"
+        }
+      ],
+      "text": "Участник говорит, что может отправить описание в пятницу, если согласуют бюджет.",
+      "type": "intention"
+    }
+  ]
+}

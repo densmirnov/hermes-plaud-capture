@@ -1,0 +1,76 @@
+{
+  "entities": [
+    {
+      "id": "pilot",
+      "type": "project",
+      "label": "Пилот",
+      "evidence": [
+        {
+          "source": "owner_context",
+          "quote": "Проект — «Пилот»."
+        }
+      ]
+    },
+    {
+      "id": "outline_delivery",
+      "type": "event",
+      "label": "Возможная отправка описания",
+      "evidence": [
+        {
+          "source": "transcript",
+          "start": "00:00:00,000",
+          "end": "00:00:03,670",
+          "quote": "I can send the outline on Friday if the budget is approved."
+        }
+      ]
+    },
+    {
+      "id": "budget_approval",
+      "type": "event",
+      "label": "Обсуждаемое одобрение бюджета",
+      "evidence": [
+        {
+          "source": "transcript",
+          "start": "00:00:00,000",
+          "end": "00:00:03,670",
+          "quote": "I can send the outline on Friday if the budget is approved."
+        }
+      ]
+    }
+  ],
+  "relations": [
+    {
+      "from": "outline_delivery",
+      "type": "depends_on",
+      "to": "budget_approval",
+      "evidence": [
+        {
+          "source": "transcript",
+          "start": "00:00:00,000",
+          "end": "00:00:03,670",
+          "quote": "I can send the outline on Friday if the budget is approved."
+        }
+      ]
+    }
+  ],
+  "statements": [
+    {
+      "type": "intention",
+      "text": "Участник говорит, что может отправить описание в пятницу, если согласуют бюджет.",
+      "entity_ids": [
+        "outline_delivery",
+        "budget_approval"
+      ],
+      "condition": "Если согласуют бюджет",
+      "due": "В пятницу, календарная дата неизвестна",
+      "evidence": [
+        {
+          "source": "transcript",
+          "start": "00:00:00,000",
+          "end": "00:00:03,670",
+          "quote": "I can send the outline on Friday if the budget is approved."
+        }
+      ]
+    }
+  ]
+}
